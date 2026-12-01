@@ -393,7 +393,6 @@ noteEl.addEventListener('input', updNote); updNote();
 function enterStaff() {
   if (curTab === 'bs') { initPin(); return; }
   if (!geo || Date.now() - geo.t > 5 * 60e3) getGeo();
-  if (!photoFile && !stream) { facing = 'user'; openCam(); }      // tab Trực tiếp: mở sẵn camera trước
 }
 
 function renderGeo(html, cls, sel = '#geo-box') { const b = $(sel); b.className = 'box ' + (cls || ''); b.innerHTML = html; }
@@ -439,7 +438,7 @@ $('#geo-btn').addEventListener('click', getGeo);
 
 /* ---------- camera trực tiếp (điện thoại hoặc máy tính) — không cho chọn ảnh có sẵn ---------- */
 const camView = $('.cam-view'), video = $('#cam-video'), shot = $('#cam-shot'), prev = $('#cam-prev');
-let rafId = 0;
+let rafId = 0, camOpenedAt = 0;
 const pctx = prev.getContext('2d');
 function drawPrev() {
   if (stream && video.videoWidth) {
@@ -467,7 +466,7 @@ async function openCam() {
       video: { facingMode: { ideal: facing }, width: { ideal: 1920, min: 1280 }, height: { ideal: 1080, min: 720 } } });
     video.srcObject = stream; await video.play();
     photoFile = null; camView.classList.remove('shot'); camView.classList.add('live');
-    cancelAnimationFrame(rafId); drawPrev();
+    cancelAnimationFrame(rafId); drawPrev(); camOpenedAt = Date.now();
     camView.classList.toggle('mirror', facing === 'user');
     try { camCount = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').length; } catch {}
     camBtns(false, true, camCount !== 1, false); camMsg('');
@@ -482,6 +481,7 @@ async function openCam() {
 }
 function snap() {
   if (!stream || !video.videoWidth) return;
+  if (Date.now() - camOpenedAt < 1500) return;   // chặn chụp nhầm do chạm kép khi nút vừa hiện
   shot.width = video.videoWidth; shot.height = video.videoHeight;
   // lưu ảnh đúng chiều thật (không lật gương) để chữ trên biển hiệu đọc được; chỉ khung xem trước là lật như gương
   shot.getContext('2d').drawImage(video, 0, 0);
@@ -510,7 +510,6 @@ function setTab(t) {
   if (t === 'live') {
     if (geo) renderGeoOK('#geo-box'); else getGeo();
     if (photoFile === shot) { camView.classList.add('shot'); camBtns(false, false, false, true); camMsg('✓ Đã chụp ảnh.', 'ok'); }
-    else if (!photoFile) { facing = 'user'; openCam(); }
   } else {
     initPin();
     $('#s-date').min = minDay();
