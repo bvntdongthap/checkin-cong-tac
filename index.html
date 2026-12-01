@@ -130,9 +130,9 @@
   <label class="f" for="s-name">Cán bộ checkin *</label>
   <select id="s-name"></select>
   <div class="box" id="s-info" style="display:none"></div>
-  <label class="f" for="s-note">Nội dung công tác * (tối thiểu 20 ký tự)</label>
+  <label class="f" for="s-note">Nội dung công tác * (tối thiểu 15 ký tự)</label>
   <textarea id="s-note" placeholder="VD: Nội dung công tác, địa điểm công tác, …"></textarea>
-  <div class="muted" id="note-count" style="font-size:13px;margin-top:4px;text-align:right">0/20 ký tự</div>
+  <div class="muted" id="note-count" style="font-size:13px;margin-top:4px;text-align:right">0/15 ký tự</div>
   <label class="f" for="s-date">Ngày đi công tác *</label>
   <input type="date" id="s-date" lang="vi-VN">
   <label class="f" for="s-pt">Phương tiện *</label>
@@ -394,7 +394,7 @@ function showInfo() {
   if (cb) box.innerHTML = `${esc([cb.phong, cb.khuVuc].filter(Boolean).join(' · '))}<br>Chức danh: <b>${esc(cb.chucDanh)}</b>${cb.bld ? `<br>BLĐ phụ trách: ${esc(cb.bld)}` : ''}`;
 }
 nameEl.addEventListener('change', () => { showInfo(); sMsg(''); });
-function updNote() { const n = noteEl.value.trim().replace(/\s+/g, ' ').length, el = $('#note-count'); el.textContent = `${n}/20 ký tự`; el.style.color = n >= 20 ? 'var(--ok)' : 'var(--muted)'; }
+function updNote() { const n = noteEl.value.trim().replace(/\s+/g, ' ').length, el = $('#note-count'); el.textContent = `${n}/15 ký tự`; el.style.color = n >= 15 ? 'var(--ok)' : 'var(--muted)'; }
 noteEl.addEventListener('input', updNote); updNote();
 { const i = DS.findIndex(x => x.ten === lsGet(LS_NAME)); if (i >= 0) nameEl.value = i; showInfo(); }
 
@@ -654,7 +654,7 @@ $('#s-submit').addEventListener('click', async () => {
   const cb = canBo();
   if (!cb) return sMsg('Vui lòng chọn tên của bạn.', 'err'), nameEl.focus();
   const note = noteEl.value.trim().replace(/\s+/g, ' ');
-  if (note.length < 20) return sMsg(`Nội dung công tác phải có ít nhất 20 ký tự (hiện ${note.length}).`, 'err'), noteEl.focus();
+  if (note.length < 15) return sMsg(`Nội dung công tác phải có ít nhất 15 ký tự (hiện ${note.length}).`, 'err'), noteEl.focus();
   const ngay = $('#s-date').value, pt = $('#s-pt').value;
   if (!ngay) return sMsg('Vui lòng chọn ngày đi công tác.', 'err'), $('#s-date').focus();
   if (curTab === 'bs' && isClosed(ngay)) return sMsg('Đã qua tháng ' + ngay.split('-').reverse().slice(1).join('/') + ' nên không bổ sung được. Chỉ bổ sung trong tháng hiện tại.', 'err'), $('#s-date').focus();
