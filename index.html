@@ -66,6 +66,8 @@
   .shutter:active { transform:scale(.92); }
   .flip { width:46px; height:46px; padding:0; border-radius:50%; background:rgba(255,255,255,.85); color:var(--teal);
           font-size:24px; line-height:46px; justify-self:start; }
+  .btnlike { flex:1; text-align:center; padding:12px 8px; border-radius:10px; background:var(--teal); color:#fff; font-weight:bold; cursor:pointer; }
+  .zalo #cam-open, .zalo .cam-bar, .zalo .retake { display:none !important; }
   .tabs { display:flex; gap:8px; margin:16px 0 4px; }
   .tab { flex:1; background:var(--bg); color:var(--teal); border:2px solid var(--teal2); font-weight:bold; padding:12px 8px; }
   .tab.on { background:var(--teal); color:#fff; border-color:var(--teal); }
@@ -159,6 +161,12 @@
       </div>
       <button type="button" class="retake" id="cam-retake" style="display:none">↺ Chụp lại</button>
     </div>
+    <div class="row nat-cam" style="display:none">
+      <label class="btnlike" for="nat-front">🤳 Chụp camera trước</label>
+      <label class="btnlike" for="nat-back">📷 Chụp camera sau</label>
+    </div>
+    <input type="file" id="nat-front" accept="image/*" capture="user" style="display:none">
+    <input type="file" id="nat-back" accept="image/*" capture="environment" style="display:none">
     <div class="msg" id="cam-msg"></div>
   </div>
 
@@ -472,6 +480,7 @@ async function openCam() {
     camBtns(false, true, camCount !== 1, false); camMsg('');
   } catch (e) {
     stopCam(); camBtns(true, false, false, false);
+    document.querySelector('.nat-cam').style.display = 'flex';
     camMsg('⚠️ ' + (e.name === 'NotAllowedError' ? 'Bạn đã <b>chặn quyền camera</b>. Mở cài đặt trình duyệt → Quyền của trang → Camera → Cho phép, rồi bấm "Mở camera".'
       : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'Không tìm thấy camera trên thiết bị này.'
       : e.name === 'NotReadableError' ? 'Camera đang được ứng dụng khác dùng. Tắt ứng dụng đó rồi thử lại.'
@@ -495,6 +504,29 @@ $('#cam-snap').addEventListener('click', snap);
 $('#cam-retake').addEventListener('click', openCam);
 $('#cam-flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; openCam(); });
 function resetCam() { stopCam(); facing = 'user'; photoFile = null; camView.classList.remove('shot', 'live'); camBtns(true, false, false, false); camMsg(''); }
+/* Zalo (trình duyệt trong app) xử lý camera nhúng không ổn: dùng camera của máy, chọn trước/sau */
+const IN_ZALO = /Zalo/i.test(navigator.userAgent);
+function zaloMode() {
+  document.body.classList.add('zalo');
+  document.querySelector('.nat-cam').style.display = 'flex';
+  camMsg('Đang mở trong Zalo: bấm "Chụp camera trước" hoặc "Chụp camera sau". Nếu vẫn lỗi, bấm ⋯ → Mở bằng trình duyệt (Safari).', 'muted');
+}
+async function natPick(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    stopCam();
+    const bmp = await createImageBitmap(f), sc = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+    shot.width = Math.round(bmp.width * sc); shot.height = Math.round(bmp.height * sc);
+    shot.getContext('2d').drawImage(bmp, 0, 0, shot.width, shot.height);
+    photoFile = shot; photoTakenAt = Date.now();
+    camView.classList.remove('live', 'mirror'); camView.classList.add('shot');
+    camMsg('✓ Đã chụp ảnh.', 'ok');
+  } catch (err) { camMsg('⚠️ Không đọc được ảnh (' + esc(err.message) + ').', 'err'); }
+}
+$('#nat-front').addEventListener('change', natPick);
+$('#nat-back').addEventListener('change', natPick);
+if (IN_ZALO) zaloMode();
+
 let curTab = 'live', pinMap = null, pinMarker = null;
 $('#p-live').prepend($('#s-common'));
 const tabSave = { live: { geo: null, photo: null, t: 0 }, bs: { geo: null, photo: null, t: 0 } };
