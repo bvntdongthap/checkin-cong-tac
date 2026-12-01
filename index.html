@@ -362,11 +362,11 @@ if (!window.isSecureContext) $('#ctx-warn').textContent = 'Trang đang mở khô
 const DS = [
   { ten: 'Nguyễn Văn Phương',  chucDanh: 'Phó Giám Đốc Công Ty', phong: 'Ban lãnh đạo', khuVuc: 'Phụ trách Phòng 1, Phòng 3', bld: '' },
   { ten: 'Trần Minh Thi',      chucDanh: 'Phó Giám Đốc Công Ty', phong: 'Ban lãnh đạo', khuVuc: 'Phụ trách Phòng 2, kiêm nhiệm VPKV Tháp Mười', bld: '' },
-  { ten: 'Nguyễn Minh Trí',    chucDanh: 'PGĐ Phòng KD1', phong: 'Phòng 1', khuVuc: 'Ban Cao Lãnh - Lấp Vò', bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
+  { ten: 'Nguyễn Minh Trí',    chucDanh: 'PGĐ Phòng PT P. PTKD 1', phong: 'Phòng 1', khuVuc: 'Ban Cao Lãnh - Lấp Vò', bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
   { ten: 'Lê Thanh Cường',     chucDanh: 'PTKD KV',       phong: 'Phòng 1', khuVuc: 'VPKV Thanh Bình',       bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
   { ten: 'Lê Bá Vũ Định',     chucDanh: 'CB PTKD',       phong: 'Phòng 1', khuVuc: '', bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
   { ten: 'Lê Nguyễn Anh Tuấn', chucDanh: 'PTKD KV',       phong: 'Phòng 2', khuVuc: 'VPKV Sa Đéc',           bld: 'Trần Minh Thi – Phó Giám Đốc Công Ty' },
-  { ten: 'Trần Quang Vinh',    chucDanh: 'PGĐ Phòng KD3', phong: 'Phòng 3', khuVuc: 'VPKV Hồng Ngự',         bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
+  { ten: 'Trần Quang Vinh',    chucDanh: 'PGĐ Phòng PT P. PTKD 3', phong: 'Phòng 3', khuVuc: 'VPKV Hồng Ngự',         bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
   { ten: 'Huỳnh Tuấn Anh',     chucDanh: 'PTKD KV',       phong: 'Phòng 3', khuVuc: 'VPKV Tân Hồng',         bld: 'Nguyễn Văn Phương – Phó Giám Đốc Công Ty' },
 ];
 const PHONGS = [...new Set(DS.map(x => x.phong))];
@@ -946,9 +946,9 @@ $('#d-csv').addEventListener('click', async () => {
     // BLĐ phụ trách: Phó GĐ chỉ ghi GĐ Trần Anh Tú; các cán bộ khác ghi PGĐ (trên) và GĐ (dưới)
     const DS_BY = new Map(DS.map(x => [x.ten, x]));
     // cột trước BLĐ: giám đốc phòng phụ trách khu vực (theo phòng của cán bộ)
-    const GD_PHONG = { 'Phòng 1': 'Ông: Nguyễn Minh Trí – PGĐ Phòng KD1',
+    const GD_PHONG = { 'Phòng 1': 'Ông: Nguyễn Minh Trí – PGĐ Phòng PT P. PTKD 1',
                        'Phòng 2': 'Ông: Trần Minh Thi – PGĐ',
-                       'Phòng 3': 'Ông: Trần Quang Vinh – PGĐ Phòng KD3' };
+                       'Phòng 3': 'Ông: Trần Quang Vinh – PGĐ Phòng PT P. PTKD 3' };
     const gdPhongText = r => GD_PHONG[r.phong] || '—';
     const blText = r => {
       const d = DS_BY.get(r.hoTen), gd = 'Ông: Trần Anh Tú - GĐ Công Ty';
