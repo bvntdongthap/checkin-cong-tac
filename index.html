@@ -68,6 +68,15 @@
           font-size:24px; line-height:46px; justify-self:start; }
   .btnlike { flex:1; text-align:center; padding:12px 8px; border-radius:10px; background:var(--teal); color:#fff; font-weight:bold; cursor:pointer; }
   .zalo #cam-open, .zalo .cam-bar, .zalo .retake { display:none !important; }
+  .guide { margin-top:6px; border:1px solid var(--sky); border-radius:10px; background:var(--bg); padding:4px 12px 10px; font-size:14px; line-height:1.6; }
+  .guide summary { cursor:pointer; font-weight:bold; color:var(--teal); padding:8px 0; font-size:15px; }
+  .guide ol { margin:6px 0 4px; padding-left:20px; }
+  .guide p { margin:6px 0; }
+  .g-tabs { display:flex; gap:6px; margin:4px 0 6px; }
+  .g-tabs button { flex:1; padding:8px 4px; font-size:13px; background:#fff; color:var(--teal); border:1px solid var(--teal2); font-weight:bold; }
+  .g-tabs button.on { background:var(--teal); color:#fff; border-color:var(--teal); }
+  .g-pane { display:none; } .g-pane.on { display:block; }
+  .g-zalo { background:#fff; border-left:4px solid var(--teal2); padding:6px 10px; border-radius:6px; }
   .tabs { display:flex; gap:8px; margin:16px 0 4px; }
   .tab { flex:1; background:var(--bg); color:var(--teal); border:2px solid var(--teal2); font-weight:bold; padding:12px 8px; }
   .tab.on { background:var(--teal); color:#fff; border-color:var(--teal); }
@@ -118,6 +127,42 @@
   <p class="sub">Dành riêng cho cán bộ công ty đi công tác.</p>
   <button class="role" data-go="v-staff"><b>Cán bộ đi công tác</b><span>Checkin: định vị + chụp ảnh tại nơi công tác</span></button>
   <button class="role" data-go="v-login"><b>HCNS</b><span>Nhập mật khẩu để theo dõi toàn bộ lượt checkin</span></button>
+  <details class="guide" id="guide">
+    <summary>📲 Hướng dẫn đưa link ra màn hình chính</summary>
+    <div class="g-tabs">
+      <button type="button" data-g="ios">iPhone / iPad</button>
+      <button type="button" data-g="ss">Samsung</button>
+      <button type="button" data-g="and">Android khác</button>
+    </div>
+    <div class="g-pane" data-g="ios">
+      <ol>
+        <li>Mở link bằng <b>Safari</b>.</li>
+        <li>Bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên) ở thanh dưới màn hình.</li>
+        <li>Kéo xuống, chọn <b>Thêm vào MH chính</b>.</li>
+        <li>Bấm <b>Thêm</b> ở góc trên bên phải.</li>
+      </ol>
+    </div>
+    <div class="g-pane" data-g="ss">
+      <ol>
+        <li>Mở link bằng <b>Samsung Internet</b>.</li>
+        <li>Bấm nút <b>☰</b> (3 gạch) ở góc dưới bên phải.</li>
+        <li>Chọn <b>Thêm trang vào</b> → <b>Màn hình chờ</b> (màn hình chính).</li>
+        <li>Bấm <b>Thêm</b>.</li>
+      </ol>
+      <p class="muted">Dùng Chrome trên Samsung thì làm như mục "Android khác".</p>
+    </div>
+    <div class="g-pane" data-g="and">
+      <ol>
+        <li>Mở link bằng <b>Chrome</b>.</li>
+        <li>Bấm nút <b>⋮</b> ở góc trên bên phải.</li>
+        <li>Chọn <b>Thêm vào màn hình chính</b> (hoặc <b>Cài đặt ứng dụng</b>).</li>
+        <li>Bấm <b>Thêm</b> / <b>Cài đặt</b>.</li>
+      </ol>
+    </div>
+    <p class="g-zalo"><b>Đang mở trong Zalo?</b> Bấm <b>⋯</b> ở góc trên bên phải → <b>Mở bằng trình duyệt</b>, rồi làm theo hướng dẫn trên.</p>
+    <p>Xong, trên màn hình có biểu tượng ghim định vị tên <b>BVL DTH Checkin Công Tác</b>; lần sau bấm vào là mở thẳng trang checkin.</p>
+    <div class="row" style="margin-top:8px"><button type="button" class="sec" id="copy-link">📋 Sao chép link</button></div>
+  </details>
   <div class="msg warn" id="ctx-warn"></div>
 </div>
 
@@ -504,6 +549,20 @@ $('#cam-snap').addEventListener('click', snap);
 $('#cam-retake').addEventListener('click', openCam);
 $('#cam-flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; openCam(); });
 function resetCam() { stopCam(); facing = 'user'; photoFile = null; camView.classList.remove('shot', 'live'); camBtns(true, false, false, false); camMsg(''); }
+/* hướng dẫn đưa link ra màn hình chính: tự mở đúng mục theo máy */
+function showGuide(g) {
+  document.querySelectorAll('.g-tabs button').forEach(b => b.classList.toggle('on', b.dataset.g === g));
+  document.querySelectorAll('.g-pane').forEach(p => p.classList.toggle('on', p.dataset.g === g));
+}
+document.querySelectorAll('.g-tabs button').forEach(b => b.addEventListener('click', () => showGuide(b.dataset.g)));
+showGuide(/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /SamsungBrowser/i.test(navigator.userAgent) ? 'ss' : 'and');
+$('#copy-link').addEventListener('click', async e => {
+  const url = location.origin + location.pathname;
+  try { await navigator.clipboard.writeText(url); e.target.textContent = '✓ Đã sao chép link'; }
+  catch { prompt('Sao chép link này:', url); }
+  setTimeout(() => (e.target.textContent = '📋 Sao chép link'), 2000);
+});
+
 /* Zalo (trình duyệt trong app) xử lý camera nhúng không ổn: dùng camera của máy, chọn trước/sau */
 const IN_ZALO = /Zalo/i.test(navigator.userAgent);
 function zaloMode() {
