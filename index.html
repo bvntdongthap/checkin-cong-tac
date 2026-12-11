@@ -450,11 +450,30 @@ function enterStaff() {
 
 function renderGeo(html, cls, sel = '#geo-box') { const b = $(sel); b.className = 'box ' + (cls || ''); b.innerHTML = html; }
 const accTxt = a => a == null ? '' : ` (±${a} m)`;
+/* khoảng cách đường xe từ Công ty (OSRM, OpenStreetMap): lấy tuyến dài nhất trong các tuyến gợi ý;
+   lỗi mạng thì trả null và dùng khoảng cách đường chim bay */
+async function routeKm(g) {
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${MOC.lng},${MOC.lat};${g.lng},${g.lat}?overview=false&alternatives=3`, { signal: ctl.signal });
+    clearTimeout(t);
+    const j = await r.json();
+    if (j.code !== 'Ok' || !j.routes || !j.routes.length) return null;
+    return Math.round(Math.max(...j.routes.map(x => x.distance)));
+  } catch { return null; }
+}
+const kcBest = g => g.kcXe != null ? g.kcXe : g.kc;
+const kcNote = g => g.kcXe != null ? 'đường xe, tuyến dài nhất' : g.kcXe === null ? 'đường chim bay — chưa tính được đường xe' : 'đường chim bay · đang tính đường xe…';
 function renderGeoOK(sel = '#geo-box') {
+  const g = geo;
+  if (g.kcXe === undefined && !g._routing) {
+    g._routing = true;
+    routeKm(g).then(m => { g.kcXe = m; if (geo === g) renderGeoOK(sel); });
+  }
   const warn = geo.acc > 200 ? `<br><span class="warn">Sai số lớn (±${geo.acc} m) — nên bật GPS / ra chỗ thoáng rồi bấm "Lấy lại vị trí".</span>` : '';
   const src = geo.acc == null ? ' <span class="muted">(đã ghim trên bản đồ)</span>' : accTxt(geo.acc);
   renderGeo(`📍 ${geo.lat}, ${geo.lng}${src} · <a href="${mapLink(geo.lat, geo.lng)}" target="_blank" rel="noopener">Xem trên Google Maps</a>
-    <br>📏 ${KC_LABEL}: <b>${fmtKc(geo.kc)}</b> <span class="muted">(đường chim bay)</span>${warn}`, 'ok', sel);
+    <br>📏 ${KC_LABEL}: <b>${fmtKc(kcBest(geo))}</b> <span class="muted">(${kcNote(geo)})</span>${warn}`, 'ok', sel);
 }
 /* đọc toạ độ từ "10.293, 105.757" hoặc link Google Maps (@lat,lng / q=lat,lng / !3dLAT!4dLNG) */
 function parseLatLng(txt) {
@@ -724,15 +743,16 @@ $('#s-submit').addEventListener('click', async () => {
   try {
     if (curTab === 'live' && (!geo || Date.now() - geo.t > 5 * 60e3)) { sMsg('Đang cập nhật vị trí…', 'muted'); await getGeo(); }
     if (!geo) throw new Error(curTab === 'live' ? 'Chưa có vị trí — bắt buộc bật định vị' : 'Chưa ghim vị trí trên bản đồ');
+    if (geo.kcXe === undefined) { sMsg('Đang tính quãng đường xe…', 'muted'); geo.kcXe = await routeKm(geo); }
     sMsg('Đang xử lý ảnh…', 'muted');
     const now = Date.now();
     const meta = { kieu: curTab, ngayCongTac: ngay, phuongTien: pt, hoTen: cb.ten, chucDanh: cb.chucDanh, phong: cb.phong, khuVuc: cb.khuVuc, bld: cb.bld,
                    donVi: [cb.phong, cb.khuVuc].filter(Boolean).join(' · '), noiDung: noteEl.value.trim(),
-                   lat: geo.lat, lng: geo.lng, acc: geo.acc, kc: geo.kc, viTriLuc: geo.t, mayLuc: now,
+                   lat: geo.lat, lng: geo.lng, acc: geo.acc, kc: geo.kc, kcXe: geo.kcXe ?? null, viTriLuc: geo.t, mayLuc: now,
                    thietBi: navigator.userAgent.slice(0, 160) };
     const imgs = await makeImages(photoFile, [
       `${meta.hoTen} · ${meta.chucDanh}`, `${meta.donVi} · ${meta.kieu === 'bs' ? 'Ngày ' + ngay.split('-').reverse().join('/') : fmtTime(now)}`,
-      `${KC_LABEL}: ${fmtKc(geo.kc)}`, `📍 ${geo.lat}, ${geo.lng}${accTxt(geo.acc)}` ]);
+      `${KC_LABEL}: ${fmtKc(kcBest(geo))}${geo.kcXe != null ? ' (đường xe)' : ''}`, `📍 ${geo.lat}, ${geo.lng}${accTxt(geo.acc)}` ]);
     meta.anhNho = imgs.thumb;
     sMsg('Đang mã hoá và gửi…', 'muted');
     const { epk, out } = await sealFor(await getPub(), [meta, { anh: imgs.full }]);
@@ -743,7 +763,7 @@ $('#s-submit').addEventListener('click', async () => {
     });
     lsSet(LS_NAME, meta.hoTen);
     $('#done-sum').innerHTML = `<b>${esc(meta.hoTen)}</b> · ${esc(meta.chucDanh)}<br>${esc(meta.donVi)}<br>${fmtTime(now)}<br>
-      📍 <a href="${mapLink(geo.lat, geo.lng)}" target="_blank" rel="noopener">${geo.lat}, ${geo.lng}</a>${accTxt(geo.acc)}<br>📏 ${KC_LABEL}: <b>${fmtKc(geo.kc)}</b>`;
+      📍 <a href="${mapLink(geo.lat, geo.lng)}" target="_blank" rel="noopener">${geo.lat}, ${geo.lng}</a>${accTxt(geo.acc)}<br>📏 ${KC_LABEL}: <b>${fmtKc(kcBest(geo))}</b> (${geo.kcXe != null ? 'đường xe' : 'chim bay'})`;
     noteEl.value = ''; updNote(); $('#s-pt').value = ''; (curTab === 'bs' ? resetBs() : resetCam()); sMsg('');
     go('v-done');
   } catch (e) {
@@ -891,7 +911,7 @@ function renderDash() {
           <div class="muted">${esc(r.donVi)}</div>
           <div>🕒 ${whenHtml(r)}</div>
           <div>📍 <a href="${mapLink(r.lat, r.lng)}" target="_blank" rel="noopener">${r.lat}, ${r.lng}</a> <span class="${r.acc > 200 ? 'warn' : 'muted'}">${r.acc == null ? '' : '±' + r.acc + ' m'}</span></div>
-          <div>📏 ${KC_LABEL}: <b>${fmtKc(r.kc ?? kcMet(r.lat, r.lng))}</b> · <a href="${dirLink(r.lat, r.lng)}" target="_blank" rel="noopener">Chỉ đường</a></div>
+          <div>📏 ${KC_LABEL}: <b>${fmtKc(r.kcXe ?? r.kc ?? kcMet(r.lat, r.lng))}</b> <span class="muted">(${r.kcXe != null ? 'đường xe' : 'chim bay'})</span> · <a href="${dirLink(r.lat, r.lng)}" target="_blank" rel="noopener">Chỉ đường</a></div>
           ${r.noiDung ? `<div>📝 ${esc(r.noiDung)}</div>` : ''}
           <div>📅 ${r.ngayCongTac ? r.ngayCongTac.split('-').reverse().join('/') : '—'} · ${esc(r.phuongTien || '—')}${r.kieu ? ' · ' + (r.kieu === 'bs' ? 'Bổ sung' : 'Trực tiếp') : ''}</div>
           ${r.kieu !== 'bs' && Math.abs(r.mayLuc - r.at) > 10 * 60e3 ? `<div class="warn">Giờ trên máy lệch ${Math.round(Math.abs(r.mayLuc - r.at) / 60e3)} phút</div>` : ''}
@@ -1057,7 +1077,7 @@ $('#d-csv').addEventListener('click', async () => {
       const ngayTxt = r.ngayCongTac ? r.ngayCongTac.split('-').reverse().join('/') : '—';
       const row = ws.addRow([i + 1, '', r.hoTen, r.chucDanh, r.phong, gdPhongText(r), blText(r), r.noiDung, ngayTxt,
         r.phuongTien || '—', whenPlain(r),
-        +((r.kc ?? kcMet(r.lat, r.lng)) / 1000).toFixed(2),
+        +((r.kcXe ?? r.kc ?? kcMet(r.lat, r.lng)) / 1000).toFixed(2),
         { text: 'Xem bản đồ', hyperlink: mapLink(r.lat, r.lng) }]);
       row.height = (imgH + 10) * 0.75;
       row.alignment = { vertical: 'middle', wrapText: true };
