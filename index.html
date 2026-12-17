@@ -117,7 +117,7 @@
   .stat { color:var(--text); font-size:14px; margin-bottom:12px; background:var(--bg); border-left:4px solid var(--teal2);
           padding:8px 12px; border-radius:6px; line-height:1.6; }
 </style>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="leaflet/leaflet.css">
 </head>
 <body>
 
@@ -289,7 +289,7 @@
 
 <div class="lightbox" id="lightbox"><img alt=""></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="leaflet/leaflet.min.js"></script>
 <script>
 /* ======================================================================
    Lưu trữ: Firebase Realtime Database (dự án "Dinh", dùng chung với Checkin HNKH)
@@ -646,11 +646,27 @@ $('#pick-file').addEventListener('change', async e => {
 
 
 /* bản đồ ghim (OpenStreetMap qua Leaflet): chạm để ghim, kéo ghim để chỉnh */
+const TILES = [
+  ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }],
+  ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO' }],
+  ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }]
+];
+let tileLayer = null, tileIdx = 0;
+function useTiles(i) {
+  if (tileLayer) pinMap.removeLayer(tileLayer);
+  tileIdx = i; let ok = 0, bad = 0;
+  tileLayer = L.tileLayer(TILES[i][0], TILES[i][1]).addTo(pinMap);
+  const next = () => { if (!ok && tileIdx === i && i + 1 < TILES.length) useTiles(i + 1); };
+  tileLayer.on('tileload', () => ok++);
+  tileLayer.on('tileerror', () => { if (++bad >= 3) next(); });
+  setTimeout(next, 7000);                     // 7 giây chưa tải được ô nào thì đổi nguồn
+}
 function initPin() {
   if (pinMap) { setTimeout(() => pinMap.invalidateSize(), 150); return; }
   if (!window.L) { $('#pin-box').textContent = 'Không tải được bản đồ (cần mạng). Có thể dán toạ độ bên dưới.'; return; }
   pinMap = L.map('pin-map').setView([10.4598, 105.6399], 15);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(pinMap);
+  useTiles(0);
+  window.addEventListener('resize', () => pinMap && pinMap.invalidateSize());
   pinMap.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
   setTimeout(() => pinMap.invalidateSize(), 150);
   if (geo && curTab === 'bs') setPin(geo.lat, geo.lng);
