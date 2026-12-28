@@ -77,6 +77,8 @@
   .g-tabs button.on { background:var(--teal); color:#fff; border-color:var(--teal); }
   .g-pane { display:none; } .g-pane.on { display:block; }
   .g-zalo { background:#fff; border-left:4px solid var(--teal2); padding:6px 10px; border-radius:6px; }
+  .mine { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--sky); font-size:14px; line-height:1.5; }
+  .mine img { width:64px; height:64px; object-fit:cover; border-radius:8px; background:var(--sky); flex:0 0 64px; }
   .tabs { display:flex; gap:8px; margin:16px 0 4px; }
   .tab { flex:1; background:var(--bg); color:var(--teal); border:2px solid var(--teal2); font-weight:bold; padding:12px 8px; }
   .tab.on { background:var(--teal); color:#fff; border-color:var(--teal); }
@@ -126,7 +128,7 @@
   <h1>Checkin công tác</h1>
   <p class="sub">Dành riêng cho cán bộ công ty đi công tác.</p>
   <button class="role" data-go="v-staff"><b>Cán bộ đi công tác</b><span>Checkin: định vị + chụp ảnh tại nơi công tác</span></button>
-  <button class="role" data-go="v-login"><b>HCNS</b><span>Nhập mật khẩu để theo dõi toàn bộ lượt checkin</span></button>
+  <button class="role" id="role-hcns"><b>HCNS</b><span>Nhập mật khẩu để theo dõi toàn bộ lượt checkin</span></button>
   <details class="guide" id="guide">
     <summary>📲 Hướng dẫn đưa link ra màn hình chính</summary>
     <div class="g-tabs">
@@ -236,6 +238,11 @@
   </div>
   <div class="msg" id="s-msg"></div>
   <div class="row"><button id="s-submit">Gửi checkin</button></div>
+  <details class="guide" id="mine">
+    <summary id="mine-sum">📋 Lượt checkin của tôi trên máy này</summary>
+    <p class="muted" style="margin:4px 0">Chỉ hiện các lượt đã gửi từ điện thoại này, theo tên đang chọn ở trên.</p>
+    <div id="mine-list"></div>
+  </details>
 </div>
 
 <!-- ===== Gửi xong ===== -->
@@ -263,7 +270,7 @@
 <!-- ===== HCNS theo dõi ===== -->
 <div class="view" id="v-dash">
   <div class="dash-head">
-    <h2>Theo dõi checkin công tác</h2>
+    <h2 id="d-title">Theo dõi checkin công tác</h2>
     <div class="tools">
       <select id="f-ky" title="Lọc theo kỳ">
         <option value="ngay">Theo ngày</option><option value="tuan">Theo tuần</option>
@@ -444,6 +451,7 @@ noteEl.addEventListener('input', updNote); updNote();
 { const i = DS.findIndex(x => x.ten === lsGet(LS_NAME)); if (i >= 0) nameEl.value = i; showInfo(); }
 
 function enterStaff() {
+  renderMine();
   if (curTab === 'bs') { initPin(); return; }
   if (!geo || Date.now() - geo.t > 5 * 60e3) getGeo();
 }
@@ -584,6 +592,41 @@ $('#copy-link').addEventListener('click', async e => {
   catch { prompt('Sao chép link này:', url); }
   setTimeout(() => (e.target.textContent = '📋 Sao chép link'), 2000);
 });
+
+/* lượt checkin của chính cán bộ: lưu trên điện thoại (không cần mật khẩu, chỉ thấy lượt gửi từ máy này) */
+const MINE_KEY = 'ctac-mine';
+function mineAll() { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch { return []; } }
+function saveMine(e) {
+  let a = [e, ...mineAll()].slice(0, 200);
+  for (let i = 0; i < 6; i++) {
+    try { localStorage.setItem(MINE_KEY, JSON.stringify(a)); break; }
+    catch { a = a.slice(0, Math.max(1, Math.floor(a.length * 0.7))); }   // đầy bộ nhớ: bỏ bớt lượt cũ
+  }
+  renderMine();
+}
+function smallThumb(src) {
+  return new Promise(ok => {
+    const im = new Image();
+    im.onload = () => { const s = Math.min(1, 200 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .6)); };
+    im.onerror = () => ok(''); im.src = src;
+  });
+}
+function renderMine() {
+  const box = $('#mine-list'); if (!box) return;
+  const cb = canBo(), list = mineAll().filter(x => !cb || x.hoTen === cb.ten);
+  $('#mine-sum').textContent = `📋 Lượt checkin của tôi trên máy này (${list.length})`;
+  box.innerHTML = list.length ? list.map(x => {
+    const when = x.kieu === 'bs' && x.ngay ? `Ngày ${x.ngay.split('-').reverse().join('/')} <span class="muted">(bổ sung lúc ${fmtTime(x.at)})</span>` : fmtTime(x.at);
+    return `<div class="mine">${x.thumb ? `<img src="${x.thumb}" alt="">` : ''}<div>
+      <div><b>🕒 ${when}</b> · ${x.kieu === 'bs' ? 'Bổ sung' : 'Trực tiếp'}</div>
+      <div>📏 ${fmtKc(kcShow(x.kc))} · <a href="${mapLink(x.lat, x.lng)}" target="_blank" rel="noopener">Xem bản đồ</a>${x.pt ? ' · ' + esc(x.pt) : ''}</div>
+      ${x.note ? `<div class="muted">📝 ${esc(x.note)}</div>` : ''}</div></div>`;
+  }).join('') : `<div class="muted">Chưa có lượt nào được gửi từ máy này${cb ? ' cho ' + esc(cb.ten) : ''}.</div>`;
+}
+nameEl.addEventListener('change', renderMine);
+renderMine();
 
 /* Zalo (trình duyệt trong app) xử lý camera nhúng không ổn: dùng camera của máy, chọn trước/sau */
 const IN_ZALO = /Zalo/i.test(navigator.userAgent);
@@ -781,6 +824,8 @@ $('#s-submit').addEventListener('click', async () => {
       [`p/${id}`]: { iv: out[1].iv, ct: out[1].ct }
     });
     lsSet(LS_NAME, meta.hoTen);
+    saveMine({ id, at: now, kieu: meta.kieu, ngay: meta.ngayCongTac, hoTen: meta.hoTen, pt: meta.phuongTien, note: meta.noiDung,
+      lat: geo.lat, lng: geo.lng, kc: kcBest(geo), thumb: await smallThumb(imgs.thumb) });
     $('#done-sum').innerHTML = `<b>${esc(meta.hoTen)}</b> · ${esc(meta.chucDanh)}<br>${esc(meta.donVi)}<br>${fmtTime(now)}<br>
       📍 <a href="${mapLink(geo.lat, geo.lng)}" target="_blank" rel="noopener">${geo.lat}, ${geo.lng}</a>${accTxt(geo.acc)}<br>📏 ${KC_LABEL}: <b>${fmtKc(kcShow(kcBest(geo)))}</b>${rNote(kcBest(geo))} (${geo.kcXe != null ? 'đường xe' : 'chim bay'})`;
     noteEl.value = ''; updNote(); $('#s-pt').value = ''; (curTab === 'bs' ? resetBs() : resetCam()); sMsg('');
@@ -794,6 +839,12 @@ $('#again').addEventListener('click', () => go('v-staff'));
 /* ======================= HCNS ======================= */
 let info = null, priv = null, rows = [];
 
+let loginRole = 'hcns', readOnly = false;
+$('#role-hcns').addEventListener('click', () => { loginRole = 'hcns'; go('v-login'); });
+function applyRO() {
+  ['#d-pw', '#d-delall'].forEach(sel => $(sel).style.display = readOnly ? 'none' : '');
+  $('#d-title').textContent = readOnly ? 'Theo dõi checkin công tác — PTKD (chỉ xem)' : 'Theo dõi checkin công tác';
+}
 async function enterLogin() {
   $('#pw1').value = ''; $('#pw2').value = ''; lMsg('');
   $('#login-btn').disabled = true;
@@ -819,6 +870,7 @@ async function doLogin() {
   if (!pw) return lMsg('Nhập mật khẩu.', 'err');
   btn.disabled = true;
   try {
+    readOnly = false; applyRO();
     if (!info?.pub) {                                      // thiết lập lần đầu
       if (pw.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
       if (pw !== $('#pw2').value) throw new Error('Hai lần nhập mật khẩu không khớp');
@@ -922,7 +974,7 @@ function renderDash() {
   $('#d-delall').disabled = !list.length;
   $('#d-delall').textContent = list.length ? `Xoá tất cả đang lọc (${list.length})` : 'Xoá tất cả đang lọc';
   $('#d-grid').innerHTML = list.map(r => r.bad
-    ? `<div class="card"><div class="bd err">Lượt checkin không giải mã được (${fmtTime(r.at)})<br><button class="del" data-del="${r.id}">🗑 Xoá</button></div></div>`
+    ? `<div class="card"><div class="bd err">Lượt checkin không giải mã được (${fmtTime(r.at)})${readOnly ? '' : `<br><button class="del" data-del="${r.id}">🗑 Xoá</button>`}</div></div>`
     : `<div class="card">
         <img class="ph" src="${r.anhNho}" data-id="${r.id}" alt="Ảnh checkin ${esc(r.hoTen)}" title="Bấm xem ảnh lớn">
         <div class="bd">
@@ -934,7 +986,7 @@ function renderDash() {
           ${r.noiDung ? `<div>📝 ${esc(r.noiDung)}</div>` : ''}
           <div>📅 ${r.ngayCongTac ? r.ngayCongTac.split('-').reverse().join('/') : '—'} · ${esc(r.phuongTien || '—')}${r.kieu ? ' · ' + (r.kieu === 'bs' ? 'Bổ sung' : 'Trực tiếp') : ''}</div>
           ${r.kieu !== 'bs' && Math.abs(r.mayLuc - r.at) > 10 * 60e3 ? `<div class="warn">Giờ trên máy lệch ${Math.round(Math.abs(r.mayLuc - r.at) / 60e3)} phút</div>` : ''}
-          ${lockedRec(r) ? '<div class="muted">🔒 Đã khoá (bổ sung của tháng đã qua)</div>' : `<button class="del" data-del="${r.id}">🗑 Xoá</button>`}
+          ${readOnly ? '' : lockedRec(r) ? '<div class="muted">🔒 Đã khoá (bổ sung của tháng đã qua)</div>' : `<button class="del" data-del="${r.id}">🗑 Xoá</button>`}
         </div></div>`).join('') || '<div class="muted">Không có lượt checkin nào.</div>';
 }
 $('#f-date').addEventListener('change', renderDash);
@@ -957,7 +1009,7 @@ async function delIds(ids) {
   const set = new Set(ids); rows = rows.filter(r => !set.has(r.id)); renderDash();
 }
 $('#d-grid').addEventListener('click', async e => {
-  const b = e.target.closest('[data-del]'); if (!b) return;
+  const b = e.target.closest('[data-del]'); if (!b || readOnly) return;
   e.stopPropagation();
   const r = rows.find(x => x.id === b.dataset.del); if (!r) return;
   if (lockedRec(r)) return alert('Lượt bổ sung của tháng đã qua nên đã bị khoá, không xoá được.');
@@ -967,6 +1019,7 @@ $('#d-grid').addEventListener('click', async e => {
   try { await delIds([r.id]); } catch (err) { alert('Không xoá được: ' + err.message); b.disabled = false; b.textContent = '🗑 Xoá'; }
 });
 $('#d-delall').addEventListener('click', async () => {
+  if (readOnly) return;
   const list = filtered().filter(r => r.bad || !lockedRec(r));
   if (!list.length) return alert('Không có lượt nào được xoá: các lượt bổ sung của tháng đã qua đã bị khoá.');
   const per = period(), p = $('#f-phong').value, q = $('#f-q').value.trim();
@@ -978,7 +1031,7 @@ $('#d-delall').addEventListener('click', async () => {
 });
 $('#f-q').addEventListener('input', renderDash);
 $('#d-reload').addEventListener('click', loadDash);
-$('#d-out').addEventListener('click', () => { priv = null; rows = []; $('#d-grid').innerHTML = ''; go('v-home'); });
+$('#d-out').addEventListener('click', () => { readOnly = false; applyRO(); priv = null; rows = []; $('#d-grid').innerHTML = ''; go('v-home'); });
 
 // xem ảnh lớn (tải khi bấm)
 $('#d-grid').addEventListener('click', async e => {
