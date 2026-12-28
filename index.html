@@ -239,8 +239,13 @@
   <div class="msg" id="s-msg"></div>
   <div class="row"><button id="s-submit">Gửi checkin</button></div>
   <details class="guide" id="mine">
-    <summary id="mine-sum">📋 Lượt checkin của tôi trên máy này</summary>
-    <p class="muted" style="margin:4px 0">Chỉ hiện các lượt đã gửi từ điện thoại này, theo tên đang chọn ở trên.</p>
+    <summary id="mine-sum">📋 Lịch sử checkin trong tháng</summary>
+    <p class="muted" style="margin:4px 0">Hiện các lượt của tên đang chọn ở trên.</p>
+    <div class="row" style="margin-top:4px;align-items:center">
+      <button type="button" class="sec" id="mine-prev" style="flex:0 0 48px">‹</button>
+      <b id="mine-month" style="flex:1;text-align:center"></b>
+      <button type="button" class="sec" id="mine-next" style="flex:0 0 48px">›</button>
+    </div>
     <div id="mine-list"></div>
   </details>
 </div>
@@ -602,7 +607,7 @@ function saveMine(e) {
     try { localStorage.setItem(MINE_KEY, JSON.stringify(a)); break; }
     catch { a = a.slice(0, Math.max(1, Math.floor(a.length * 0.7))); }   // đầy bộ nhớ: bỏ bớt lượt cũ
   }
-  renderMine();
+  sumCache = null; renderMine();
 }
 function smallThumb(src) {
   return new Promise(ok => {
@@ -613,18 +618,37 @@ function smallThumb(src) {
     im.onerror = () => ok(''); im.src = src;
   });
 }
-function renderMine() {
-  const box = $('#mine-list'); if (!box) return;
-  const cb = canBo(), list = mineAll().filter(x => !cb || x.hoTen === cb.ten);
-  $('#mine-sum').textContent = `📋 Lượt checkin của tôi trên máy này (${list.length})`;
-  box.innerHTML = list.length ? list.map(x => {
-    const when = x.kieu === 'bs' && x.ngay ? `Ngày ${x.ngay.split('-').reverse().join('/')} <span class="muted">(bổ sung lúc ${fmtTime(x.at)})</span>` : fmtTime(x.at);
-    return `<div class="mine">${x.thumb ? `<img src="${x.thumb}" alt="">` : ''}<div>
-      <div><b>🕒 ${when}</b> · ${x.kieu === 'bs' ? 'Bổ sung' : 'Trực tiếp'}</div>
-      <div>📏 ${fmtKc(kcShow(x.kc))} · <a href="${mapLink(x.lat, x.lng)}" target="_blank" rel="noopener">Xem bản đồ</a>${x.pt ? ' · ' + esc(x.pt) : ''}</div>
-      ${x.note ? `<div class="muted">📝 ${esc(x.note)}</div>` : ''}</div></div>`;
-  }).join('') : `<div class="muted">Chưa có lượt nào được gửi từ máy này${cb ? ' cho ' + esc(cb.ten) : ''}.</div>`;
+let mineMonth = dayKey(Date.now()).slice(0, 7), sumCache = null, sumAt = 0;
+async function getSums(force) {
+  if (!force && sumCache && Date.now() - sumAt < 60000) return sumCache;
+  try { sumCache = await fb('GET', '/s') || {}; sumAt = Date.now(); } catch { sumCache = null; }
+  return sumCache;
 }
+async function renderMine(force) {
+  const box = $('#mine-list'); if (!box) return;
+  const cb = canBo(), [y, m] = mineMonth.split('-').map(Number);
+  $('#mine-month').textContent = `Tháng ${pad(m)}/${y}`;
+  if (!cb) { $('#mine-sum').textContent = '📋 Lịch sử checkin trong tháng'; box.innerHTML = '<div class="muted">Chọn tên ở trên để xem.</div>'; return; }
+  box.innerHTML = '<div class="muted">Đang tải…</div>';
+  const sums = await getSums(force === true);
+  let list = sums ? Object.entries(sums).map(([id, x]) => ({ id, ...x })) : mineAll();
+  const eff = x => (x.kieu === 'bs' && x.ngay) ? x.ngay : dayKey(x.at);
+  list = list.filter(x => x.hoTen === cb.ten && eff(x).slice(0, 7) === mineMonth)
+             .sort((a, b) => eff(b).localeCompare(eff(a)) || (b.at || 0) - (a.at || 0));
+  const tong = list.reduce((t, x) => t + kcShow(x.kc || 0), 0);
+  $('#mine-sum').textContent = `📋 Lịch sử checkin trong tháng (${list.length})`;
+  box.innerHTML = (sums ? '' : '<div class="warn">Không tải được từ máy chủ, đang hiện các lượt lưu trên máy này.</div>')
+    + (list.length ? `<div class="muted" style="margin:4px 0">${list.length} lượt · tổng ${fmtKc(tong)}</div>` + list.map(x => {
+      const when = (x.kieu === 'bs' && x.ngay) ? `Ngày ${x.ngay.split('-').reverse().join('/')} <span class="muted">(bổ sung lúc ${fmtTime(x.at)})</span>` : fmtTime(x.at);
+      return `<div class="mine">${x.thumb ? `<img src="${x.thumb}" alt="">` : ''}<div>
+        <div><b>🕒 ${when}</b> · ${x.kieu === 'bs' ? 'Bổ sung' : 'Trực tiếp'}</div>
+        <div>📏 ${fmtKc(kcShow(x.kc || 0))}${x.pt ? ' · ' + esc(x.pt) : ''}</div></div></div>`;
+    }).join('') : `<div class="muted">Chưa có lượt checkin nào của ${esc(cb.ten)} trong tháng này.</div>`);
+}
+function shiftMine(n) { const [y, m] = mineMonth.split('-').map(Number), t = new Date(y, m - 1 + n, 1); mineMonth = `${t.getFullYear()}-${pad(t.getMonth() + 1)}`; renderMine(); }
+$('#mine-prev').addEventListener('click', () => shiftMine(-1));
+$('#mine-next').addEventListener('click', () => shiftMine(1));
+$('#mine').addEventListener('toggle', () => { if ($('#mine').open) renderMine(true); });
 nameEl.addEventListener('change', renderMine);
 renderMine();
 
@@ -821,7 +845,8 @@ $('#s-submit').addEventListener('click', async () => {
     const id = 'c' + now.toString(36) + b64u(crypto.getRandomValues(new Uint8Array(4)));
     await fb('PATCH', '', {
       [`r/${id}`]: { at: { '.sv': 'timestamp' }, epk, iv: out[0].iv, ct: out[0].ct },
-      [`p/${id}`]: { iv: out[1].iv, ct: out[1].ct }
+      [`p/${id}`]: { iv: out[1].iv, ct: out[1].ct },
+      [`s/${id}`]: { hoTen: meta.hoTen, at: { '.sv': 'timestamp' }, kieu: meta.kieu, ngay: meta.ngayCongTac, kc: kcBest(geo), pt: meta.phuongTien }
     });
     lsSet(LS_NAME, meta.hoTen);
     saveMine({ id, at: now, kieu: meta.kieu, ngay: meta.ngayCongTac, hoTen: meta.hoTen, pt: meta.phuongTien, note: meta.noiDung,
@@ -903,6 +928,14 @@ async function loadDash() {
       catch { list.push({ id, at: r.at, bad: true }); }
     }
     rows = list.sort((a, b) => (b.at || 0) - (a.at || 0));
+    (async () => {                                   // bù bản tóm tắt cho lượt cũ để cán bộ xem được lịch sử
+      try {
+        const sums = await fb('GET', '/s') || {}, add = {};
+        rows.filter(r => !r.bad && !sums[r.id]).forEach(r => add[`s/${r.id}`] = { hoTen: r.hoTen, at: r.at, kieu: r.kieu || 'live',
+          ngay: r.ngayCongTac || '', kc: r.kcXe ?? r.kc ?? kcMet(r.lat, r.lng), pt: r.phuongTien || '' });
+        if (Object.keys(add).length) await fb('PATCH', '', add);
+      } catch {}
+    })();
     renderDash();
   } catch (e) { $('#d-stat').innerHTML = `<span class="err">Không tải được: ${esc(e.message)}</span>`; }
 }
@@ -1003,7 +1036,7 @@ $('#f-month').value = dayKey(Date.now()).slice(0, 7);
 async function delIds(ids) {
   for (let i = 0; i < ids.length; i += 200) {             // gửi từng đợt 200 lượt
     const body = {};
-    ids.slice(i, i + 200).forEach(id => { body[`r/${id}`] = null; body[`p/${id}`] = null; });
+    ids.slice(i, i + 200).forEach(id => { body[`r/${id}`] = null; body[`p/${id}`] = null; body[`s/${id}`] = null; });
     await fb('PATCH', '', body);
   }
   const set = new Set(ids); rows = rows.filter(r => !set.has(r.id)); renderDash();
