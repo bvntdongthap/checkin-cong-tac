@@ -718,10 +718,10 @@ $('#pick-file').addEventListener('change', async e => {
 /* bản đồ ghim: ưu tiên Google Maps (cần GMAPS_KEY), lỗi hoặc thiếu khoá thì dùng OpenStreetMap qua Leaflet */
 const GMAPS_KEY = '';   // khoá API Google Maps — chỉ dùng được trên bvntdongthap.github.io
 let gmMap = null, gmPlaces = null;
-const TILES = [
-  ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO' }],
+const TILES = [                              // cùng máy chủ Esri với ảnh vệ tinh (đã chạy tốt trên điện thoại)
+  ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: '© Esri' }],
   ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }],
-  ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }]
+  ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', { subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap © CARTO' }]
 ];
 let tileLayer = null, tileIdx = 0, satOn = false, satLayers = null;
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
@@ -735,7 +735,7 @@ function toggleSat() {
       L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18 })
     ];
     if (satOn) { if (tileLayer) pinMap.removeLayer(tileLayer); satLayers.forEach(l => l.addTo(pinMap)); }
-    else { satLayers.forEach(l => pinMap.removeLayer(l)); if (tileLayer) tileLayer.addTo(pinMap); }
+    else { satLayers.forEach(l => pinMap.removeLayer(l)); useTiles(tileIdx); }   // tải lại nền, lỗi thì tự đổi nguồn
   } else return;
   $('#pin-sat').textContent = satOn ? '🗺 Bản đồ' : '🛰 Vệ tinh';
 }
