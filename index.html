@@ -84,8 +84,9 @@
   .tab.on { background:var(--teal); color:#fff; border-color:var(--teal); }
   .panel { display:none; border-top:2px solid var(--mint); margin-top:8px; padding-top:4px; }
   .panel.on { display:block; }
-  .maptools { display:flex; gap:6px; margin-top:6px; }
-  .maptools input { flex:1; min-width:0; padding:10px; font-size:15px; }
+  .maptools { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .maptools input { flex:1 1 100%; min-width:0; padding:10px; font-size:15px; }
+  .maptools button { flex:1; }
   .maptools button { padding:10px 10px; font-size:14px; white-space:nowrap; }
   #pin-res { font-size:14px; }
   #pin-res button { display:block; width:100%; text-align:left; background:#fff; color:var(--text); border:1px solid var(--sky); font-weight:normal; font-size:14px; padding:8px; margin-top:4px; }
@@ -224,6 +225,7 @@
       <div class="maptools">
         <input type="search" id="pin-q" placeholder="Tìm địa điểm (VD: Viettel Cao Lãnh)">
         <button type="button" class="sec" id="pin-find">Tìm</button>
+        <button type="button" class="sec" id="pin-me">📍 Vị trí của tôi</button>
         <button type="button" class="sec" id="pin-expand">⤢ Phóng to</button>
       </div>
       <div id="pin-res"></div>
@@ -712,7 +714,9 @@ $('#pick-file').addEventListener('change', async e => {
 });
 
 
-/* bản đồ ghim (OpenStreetMap qua Leaflet): chạm để ghim, kéo ghim để chỉnh */
+/* bản đồ ghim: ưu tiên Google Maps (cần GMAPS_KEY), lỗi hoặc thiếu khoá thì dùng OpenStreetMap qua Leaflet */
+const GMAPS_KEY = '';   // khoá API Google Maps — chỉ dùng được trên bvntdongthap.github.io
+let gmMap = null, gmPlaces = null;
 const TILES = [
   ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }],
   ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO' }],
@@ -728,9 +732,51 @@ function useTiles(i) {
   tileLayer.on('tileerror', () => { if (++bad >= 3) next(); });
   setTimeout(next, 7000);                     // 7 giây chưa tải được ô nào thì đổi nguồn
 }
-function initPin() {
+function loadGmaps() {
+  return new Promise((ok, no) => {
+    if (!GMAPS_KEY) return no(new Error('chưa có khoá'));
+    if (window.google && google.maps && google.maps.Map) return ok();
+    window.__gmOk = ok;
+    const sc = document.createElement('script');
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(GMAPS_KEY) +
+      '&libraries=places&language=vi&region=VN&loading=async&callback=__gmOk';
+    sc.async = true; sc.onerror = () => no(new Error('không tải được'));
+    document.head.appendChild(sc);
+    setTimeout(() => no(new Error('quá thời gian')), 12000);
+  });
+}
+window.gm_authFailure = () => {               // Google từ chối khoá → chuyển sang bản đồ dự phòng
+  if (!gmMap) return;
+  gmMap = null; pinMarker = null; gmPlaces = null;
+  $('#pin-map').innerHTML = ''; $('#pin-map').className = '';
+  initLeaflet();
+  if (geo && geo.src === 'map') setPin(geo.lat, geo.lng);
+};
+let pinIniting = false;
+async function initPin() {
+  if (gmMap) return;
   if (pinMap) { setTimeout(() => pinMap.invalidateSize(), 150); return; }
-  if (!window.L) { $('#pin-box').textContent = 'Không tải được bản đồ (cần mạng). Có thể dán toạ độ bên dưới.'; return; }
+  if (pinIniting) return; pinIniting = true;
+  try {
+    if (GMAPS_KEY) { try { await loadGmaps(); initGoogle(); return; } catch (e) { console.warn('Google Maps:', e.message); } }
+    initLeaflet();
+  } finally { pinIniting = false; }
+}
+function initGoogle() {
+  gmMap = new google.maps.Map($('#pin-map'), {
+    center: { lat: 10.4598, lng: 105.6399 }, zoom: 15,
+    gestureHandling: 'greedy',                // một ngón tay là kéo được bản đồ
+    streetViewControl: false, fullscreenControl: false,
+    mapTypeControl: true,
+    mapTypeControlOptions: { mapTypeIds: ['roadmap', 'hybrid'], style: google.maps.MapTypeControlStyle.HORIZONTAL_BAR }
+  });
+  gmMap.addListener('click', e => { if (e.placeId) e.stop(); setPin(e.latLng.lat(), e.latLng.lng()); });
+  google.maps.importLibrary('places').then(lib => { gmPlaces = lib; }).catch(() => {});
+  $('#pin-q').placeholder = 'Tìm trên Google Maps (VD: UBND xã Mỹ An)';
+  if (geo && curTab === 'bs') setPin(geo.lat, geo.lng);
+}
+function initLeaflet() {
+  if (!window.L) { $('#pin-box').textContent = 'Không tải được bản đồ (cần mạng).'; return; }
   pinMap = L.map('pin-map').setView([10.4598, 105.6399], 15);
   useTiles(0);
   window.addEventListener('resize', () => pinMap && pinMap.invalidateSize());
@@ -738,41 +784,77 @@ function initPin() {
   setTimeout(() => pinMap.invalidateSize(), 150);
   if (geo && curTab === 'bs') setPin(geo.lat, geo.lng);
 }
-function setPin(lat, lng) {
+function setPin(lat, lng, zoom) {
   const p = { lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6) };
-  if (pinMap) {
+  if (gmMap) {
+    if (!pinMarker) {
+      pinMarker = new google.maps.Marker({ position: p, map: gmMap, draggable: true });
+      pinMarker.addListener('dragend', () => { const q = pinMarker.getPosition(); setPin(q.lat(), q.lng()); });
+    } else pinMarker.setPosition(p);
+    if (zoom) gmMap.setZoom(zoom);
+    gmMap.panTo(p);
+  } else if (pinMap) {
     if (!pinMarker) {
       pinMarker = L.marker([p.lat, p.lng], { draggable: true }).addTo(pinMap);
       pinMarker.on('dragend', () => { const q = pinMarker.getLatLng(); setPin(q.lat, q.lng); });
     } else pinMarker.setLatLng([p.lat, p.lng]);
-    pinMap.panTo([p.lat, p.lng]);
+    if (zoom) pinMap.setView([p.lat, p.lng], zoom); else pinMap.panTo([p.lat, p.lng]);
   }
   geo = { lat: p.lat, lng: p.lng, acc: null, t: Date.now(), src: 'map', kc: kcMet(p.lat, p.lng) };
   renderGeoOK('#pin-box');
+}
+function clearPin() {
+  if (!pinMarker) return;
+  if (gmMap) pinMarker.setMap(null); else pinMarker.remove();
+  pinMarker = null;
 }
 $('#pin-expand').addEventListener('click', () => {
   const full = $('#pin-wrap').classList.toggle('full');
   $('#pin-expand').textContent = full ? '✓ Thu nhỏ' : '⤢ Phóng to';
   if (pinMap) setTimeout(() => pinMap.invalidateSize(), 150);
 });
+$('#pin-me').addEventListener('click', () => {
+  const out = $('#pin-res');
+  if (!navigator.geolocation) { out.textContent = 'Máy không hỗ trợ định vị.'; return; }
+  out.textContent = 'Đang lấy vị trí của bạn…';
+  navigator.geolocation.getCurrentPosition(
+    pos => { out.textContent = ''; setPin(pos.coords.latitude, pos.coords.longitude, 17); },
+    err => { out.textContent = err.code === 1 ? 'Chưa cho phép định vị. Vẫn có thể chạm lên bản đồ để ghim.' : 'Không lấy được vị trí. Hãy chạm lên bản đồ để ghim.'; },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+});
+function showResults(list) {               // list: [{name, addr, lat, lng}]
+  const out = $('#pin-res');
+  if (!list.length) { out.textContent = 'Không thấy địa điểm này. Thử ghi thêm tên phường/xã.'; return; }
+  out.innerHTML = '';
+  list.forEach(x => {
+    const b = document.createElement('button'); b.type = 'button';
+    const t = document.createElement('b'); t.textContent = x.name; b.appendChild(t);
+    if (x.addr && x.addr !== x.name) b.appendChild(document.createTextNode(' — ' + x.addr));
+    b.addEventListener('click', () => { setPin(x.lat, x.lng, 17); out.innerHTML = ''; $('#pin-q').value = x.name; });
+    out.appendChild(b);
+  });
+}
+async function findGoogle(q) {
+  const lib = gmPlaces || await google.maps.importLibrary('places');
+  const req = { textQuery: q, fields: ['displayName', 'formattedAddress', 'location'], language: 'vi', region: 'vn', maxResultCount: 6 };
+  const b = gmMap.getBounds(); if (b) req.locationBias = b;
+  const { places } = await lib.Place.searchByText(req);
+  return (places || []).filter(x => x.location).map(x => ({ name: x.displayName || q, addr: x.formattedAddress || '', lat: x.location.lat(), lng: x.location.lng() }));
+}
+async function findOsm(q) {
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=vn&q=' + encodeURIComponent(q),
+    { headers: { 'Accept-Language': 'vi' } });
+  return (await r.json()).map(x => ({ name: x.display_name.split(',')[0], addr: x.display_name, lat: +x.lat, lng: +x.lon }));
+}
 async function findPlace() {
   const q = $('#pin-q').value.trim(), out = $('#pin-res');
   if (!q) return;
   out.textContent = 'Đang tìm…';
   try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=vn&q=' + encodeURIComponent(q),
-      { headers: { 'Accept-Language': 'vi' } });
-    const list = await r.json();
-    if (!list.length) { out.textContent = 'Không thấy địa điểm này. Thử ghi thêm tên phường/huyện.'; return; }
-    out.innerHTML = '';
-    list.forEach(x => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = x.display_name;
-      b.addEventListener('click', () => {
-        if (pinMap) pinMap.setView([+x.lat, +x.lon], 17);
-        setPin(+x.lat, +x.lon); out.innerHTML = ''; $('#pin-q').value = x.display_name.split(',')[0];
-      });
-      out.appendChild(b);
-    });
+    let list = null;
+    if (gmMap) { try { list = await findGoogle(q); } catch (e) { console.warn('Google tìm:', e.message); } }
+    if (!list) list = await findOsm(q);
+    showResults(list);
   } catch (e) { out.textContent = 'Không tìm được (cần mạng). Có thể chạm trực tiếp lên bản đồ.'; }
 }
 $('#pin-find').addEventListener('click', findPlace);
@@ -780,7 +862,7 @@ $('#pin-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 
 function resetBs() {
   photoFile = null; photoTakenAt = 0; geo = null; tabSave.bs = { geo: null, photo: null, t: 0 };
-  if (pinMarker) { pinMarker.remove(); pinMarker = null; }
+  clearPin();
   $('#bs-prev').style.display = 'none';
   $('#pin-box').textContent = 'Chạm lên bản đồ để ghim vị trí.';
   $('#bs-msg').textContent = ''; $('#pin-res').innerHTML = ''; $('#pin-q').value = '';
